@@ -3,11 +3,17 @@
 /*
  * Performance-tuned port of drei's <MeshPortalMaterial> (MIT, Poimandres, drei v10.7.7).
  *
- * Rendering, blending and event handling match drei's. Only the offscreen buffer differs:
- *  - 4x MSAA instead of drei's hard-coded 8x. Each portal renders a full-screen buffer every
- *    frame, and 8x on a high-DPR laptop costs hundreds of MB of VRAM per portal.
+ * Rendering, blending and event handling match drei's. What differs is the GPU budget:
+ *  - MSAA only on low-DPR desktop screens (4x there, none on phones or high-DPR screens) instead
+ *    of drei's hard-coded 8x. Each portal renders a full-screen buffer every frame: 8x MSAA on a
+ *    retina laptop is several hundred MB of VRAM per portal plus a resolve every frame, and on
+ *    high-DPR screens the aliasing it removes is barely visible. Inside the portal the scene is
+ *    drawn straight to the (antialiased) canvas, so that view is unchanged.
  *  - Depth lives in a renderbuffer that is never resolved. drei attaches a float depth texture
  *    that nothing samples and blits it every frame.
+ *  - The two blend buffers are freed once the enter/exit transition ends instead of being kept.
+ *  - Shaders are compiled up front, behind the loading screen, instead of the first time the
+ *    portal shows or is entered (a visible freeze on phones).
  *  - No SDF edge-blur machinery (blur is not used here).
  */
 
@@ -21,10 +27,36 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
+import { isMobile } from 'react-device-detect';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three-stdlib';
+
+/** MSAA samples for a portal buffer: only where pixels are big enough for aliasing to show. */
+const getPortalSamples = () => {
+  const deviceDpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  return isMobile || deviceDpr >= 1.5 ? 0 : 4;
+};
+
+/** Compile a scene's shaders now, for drawing to the screen or (with a target) into a buffer. */
+const compileScene = (
+  gl: THREE.WebGLRenderer,
+  scene: THREE.Object3D,
+  camera: THREE.Camera,
+  target: THREE.WebGLRenderTarget | null,
+) => {
+  const previous = gl.getRenderTarget();
+  try {
+    gl.setRenderTarget(target);
+    gl.compile(scene, camera, scene as THREE.Scene);
+  } catch {
+    // Only a warm-up: anything not compiled here compiles on first draw, as before.
+  } finally {
+    gl.setRenderTarget(previous);
+  }
+};
 
 const PortalMaterialImpl = shaderMaterial(
   {
@@ -63,15 +95,18 @@ interface PortalMaterialProps {
 
 const PortalMaterial = forwardRef<PortalMaterialType, PortalMaterialProps>(({
   children,
-  samples = 4,
+  samples: samplesProp,
   eventPriority = 0,
   renderPriority = 0,
 }, fref) => {
   const size = useThree((state) => state.size);
   const dpr = useThree((state) => state.viewport.dpr);
   const rootScene = useThree((state) => state.scene);
+  const gl = useThree((state) => state.gl);
+  const camera = useThree((state) => state.camera);
   const width = size.width * dpr;
   const height = size.height * dpr;
+  const [samples] = useState(() => samplesProp ?? getPortalSamples());
 
   const material = useMemo(() => new PortalMaterialImpl() as unknown as PortalMaterialType, []);
   const fbo = useMemo(() => new THREE.WebGLRenderTarget(width, height, {
@@ -107,6 +142,16 @@ const PortalMaterial = forwardRef<PortalMaterialType, PortalMaterialProps>(({
   useEffect(() => () => {
     fbo.dispose();
     material.dispose();
+  }, []);
+
+  // Warm up every shader this portal needs while the loading screen is still up. Otherwise they
+  // compile the first time the tile scrolls into view or is clicked, freezing phones for a moment.
+  // Into a buffer: the tile preview (portal scene) and the enter blend (main scene).
+  // To the screen: the view inside the portal. (The main scene on screen is done by <Preload>.)
+  useEffect(() => {
+    compileScene(gl, portalScene, camera, fbo);
+    compileScene(gl, rootScene, camera, fbo);
+    compileScene(gl, portalScene, camera, null);
   }, []);
 
   useFrame(() => {
@@ -225,6 +270,26 @@ function ManagePortalScene({ rootScene, material, priority }: {
     quad.dispose();
   }, [quad]);
 
+  // Compile the blend shader with the others, not on the first click.
+  const gl = useThree((state) => state.gl);
+  const camera = useThree((state) => state.camera);
+  useEffect(() => {
+    const warmup = new THREE.Mesh(new THREE.PlaneGeometry(), quad.material);
+    compileScene(gl, warmup, camera, null);
+    warmup.geometry.dispose();
+  }, [quad]);
+
+  // The blend buffers are two more full-screen targets per portal, only needed for the half
+  // second of the enter/exit transition. Free them after it instead of keeping them for good;
+  // three re-creates them on the next transition.
+  const buffersInUse = useRef(false);
+  const releaseBuffers = () => {
+    if (!buffersInUse.current) return;
+    buffersInUse.current = false;
+    buffer1.dispose();
+    buffer2.dispose();
+  };
+
   useFrame((state) => {
     const parent = getParentObject(material);
     if (!parent) return;
@@ -234,9 +299,13 @@ function ManagePortalScene({ rootScene, material, priority }: {
     scene.matrixWorld.copy(parent.matrixWorld);
 
     // Only while blending: this frame has a render priority and takes over the render loop.
-    if (!priority) return;
+    if (!priority) {
+      releaseBuffers();
+      return;
+    }
     if (material.blend > 0 && material.blend < 1) {
       // Render both scenes and mix them in the quad.
+      buffersInUse.current = true;
       blend.value = material.blend;
       state.gl.setRenderTarget(buffer1);
       state.gl.render(scene, state.camera);
@@ -246,6 +315,7 @@ function ManagePortalScene({ rootScene, material, priority }: {
       quad.render(state.gl);
     } else if (material.blend === 1) {
       // Fully inside the portal: only the portal scene is needed.
+      releaseBuffers();
       state.gl.render(scene, state.camera);
     }
   }, priority);

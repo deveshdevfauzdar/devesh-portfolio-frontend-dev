@@ -16,15 +16,23 @@ import { ScrollHint } from "./ScrollHint";
 import ThemeSwitcher from "./ThemeSwitcher";
 // import {Perf} from "r3f-perf"
 
-// Highest pixel ratio the canvas renders at, same as the previous dpr={[1, 2]}.
-const getMaxDpr = () => Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+// Highest pixel ratio the canvas renders at: 2 on desktop as before, 1.5 on phones. Phone
+// screens are 3x, and every extra pixel is drawn three times a frame on the experience
+// section (the scene and both portals), which is more than mid-range phone GPUs can keep up with.
+const getMaxDpr = () => Math.min(Math.max(window.devicePixelRatio || 1, 1), isMobile ? 1.5 : 2);
+const getDpr = (factor: number) => {
+  const maxDpr = getMaxDpr();
+  return Math.round((1 + (maxDpr - 1) * factor) * 100) / 100;
+};
 
 const CanvasLoader = (props: { children: React.ReactNode }) => {
   const ref = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const backgroundColor = useThemeStore((state) => state.theme.color);
   const { progress } = useProgress();
-  const [dpr, setDpr] = useState<number | [number, number]>([1, 2]);
+  // Start at the final resolution: changing it later reallocates the canvas and every buffer.
+  const [dpr, setDpr] = useState<number | [number, number]>(() => typeof window === 'undefined' ? [1, 2] : getDpr(1));
+  const perfRef = useRef({ last: 1, lowest: 1, direction: 0, reversals: 0 });
   const [canvasStyle, setCanvasStyle] = useState<React.CSSProperties>({
     position: "absolute",
     top: 0,
@@ -84,6 +92,10 @@ const CanvasLoader = (props: { children: React.ReactNode }) => {
             // re-rendering the point light's 6-face shadow map every frame.
             gl.shadowMap.autoUpdate = false;
             gl.shadowMap.needsUpdate = true;
+            // The hero window's glass is a transmission material: three re-renders the scene
+            // behind it into a full-size 4x MSAA buffer every frame it's on screen. Render that
+            // at 1x CSS pixels instead of the canvas's 1.5-2x; the glass blurs it anyway.
+            gl.transmissionResolutionScale = 1 / getMaxDpr();
           }}>
           {/* <Perf/> */}
           <Suspense fallback={null}>
@@ -103,8 +115,17 @@ const CanvasLoader = (props: { children: React.ReactNode }) => {
               factor={1}
               step={0.25}
               onChange={({ factor }) => {
-                const maxDpr = getMaxDpr();
-                setDpr(Math.round((1 + (maxDpr - 1) * factor) * 100) / 100);
+                const perf = perfRef.current;
+                const direction = Math.sign(factor - perf.last);
+                if (direction === 0) return;
+                if (perf.direction !== 0 && direction !== perf.direction) perf.reversals++;
+                perf.direction = direction;
+                perf.last = factor;
+                perf.lowest = Math.min(perf.lowest, factor);
+                // A device on the edge would otherwise bounce between two resolutions forever,
+                // and each change is a visible hitch. After bouncing twice, settle on the lower
+                // one and only ever go down from there.
+                setDpr(getDpr(perf.reversals >= 2 ? perf.lowest : factor));
               }}
             />
           )}

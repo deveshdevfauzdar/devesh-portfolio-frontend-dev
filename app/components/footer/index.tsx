@@ -89,11 +89,28 @@ const FooterLinkItem = ({ link }: { link: FooterLink }) => {
   )
 }
 
+// Phone icons: the SVGs are 256 units at scale 0.0015 and anchored at their left edge, drawn
+// 0.1 to the right of their slot. The camera ends 7 units above the footer looking straight down.
+const ICON_OFFSET = 0.1;
+const ICON_SIZE = 256 * 0.0015;
+const FOOTER_CAMERA_DISTANCE = 7;
+const ICON_SPACING = 1.1;
+const ICON_MARGIN = 0.3;
+
 const Footer = () => {
   const { size } = useThree();
   const isMobile = size.width < 768;
   const groupRef = useRef<THREE.Group>(null);
   const data = useScroll();
+  const fov = useThree((state) => (state.camera as THREE.PerspectiveCamera).fov);
+
+  // The icon row was laid out from a fixed start, so it sat right of centre and the last icon
+  // (the resume) ran off the right edge of most phones. Centre it like the desktop links, and
+  // tighten the spacing only when the screen is too narrow for the original 1.1.
+  const viewWidth = 2 * FOOTER_CAMERA_DISTANCE * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * (size.width / size.height);
+  const gaps = FOOTER_LINKS.length - 1;
+  const iconSpacing = Math.min(ICON_SPACING, (viewWidth - 2 * ICON_MARGIN - ICON_SIZE) / gaps);
+  const mobileStartX = -(gaps * iconSpacing) / 2 - ICON_OFFSET - ICON_SIZE / 2;
 
   useFrame(() => {
     const d = data.range(0.8, 0.2);
@@ -105,7 +122,7 @@ const Footer = () => {
   const getLinks = () => {
     return FOOTER_LINKS.map((link, i) => {
       return (
-        <group key={i} position={[i * (isMobile ? 1.1 : 2), 0, 0]}>
+        <group key={i} position={[i * (isMobile ? iconSpacing : 2), 0, 0]}>
           <FooterLinkItem link={link} />
         </group>
       );
@@ -114,7 +131,7 @@ const Footer = () => {
 
   return (
     <group position={[0, -44, 18]} rotation={[-Math.PI / 2, 0, 0]} ref={groupRef}>
-      <group position={[isMobile ? -2.2 : -4, 0, 0]}>
+      <group position={[isMobile ? mobileStartX : -4, 0, 0]}>
         {getLinks()}
       </group>
     </group>

@@ -2,7 +2,7 @@ import { Box, Edges, Line, Text, TextProps } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { usePortalStore, useScrollStore } from "@stores";
 import gsap from "gsap";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { isMobile } from "react-device-detect";
 import * as THREE from "three";
 import type { Line2 } from "three-stdlib";
@@ -25,7 +25,7 @@ const showLinePoints = (line: Line2 | null, pointCount: number) => {
 };
 const reusableRight = new THREE.Vector3(0.3, 0, -0.1);
 
-const TimelinePoint = ({ point, diff }: { point: WorkTimelinePoint, diff: number }) => {
+const TimelinePoint = memo(({ point, diff, visible }: { point: WorkTimelinePoint, diff: number, visible: boolean }) => {
   const getPoint = useMemo(() => {
     switch (point.position) {
       case 'left': return reusableLeft;
@@ -51,7 +51,7 @@ const TimelinePoint = ({ point, diff }: { point: WorkTimelinePoint, diff: number
   }), [textProps]);
 
   return (
-    <group position={point.point} scale={isMobile ? 0.35 : 0.6}>
+    <group position={point.point} scale={isMobile ? 0.35 : 0.6} visible={visible}>
       <Box args={[0.2, 0.2, 0.2]} position={[0, 0, -0.1]} scale={[1 - diff, 1 - diff, 1 - diff]}>
         <meshBasicMaterial color="white" wireframe />
         <Edges color="white" lineWidth={1.5} />
@@ -65,7 +65,17 @@ const TimelinePoint = ({ point, diff }: { point: WorkTimelinePoint, diff: number
             <Text {...titleProps} fontSize={0.45} maxWidth={3} position={[0, -diff / 2, 0]}>
               {point.title}
             </Text>
-            <Text {...textProps} fontSize={0.18} position={[0, -0.55 - diff, 0]}>
+            <Text {...textProps} fontSize={0.18} {...(isMobile ? {
+              // Phones: the point sits mid-screen, so a label gets half the screen width. Wrap
+              // long subtitles instead of running them off the edge. Top-anchored at the same
+              // spot a one-line subtitle had, so extra lines grow downward, away from the title.
+              maxWidth: 1.7,
+              textAlign,
+              anchorY: 'top',
+              position: [0, -0.55 - diff + 0.108, 0],
+            } as Partial<TextProps> : {
+              position: [0, -0.55 - diff, 0],
+            })}>
               {point.subtitle}
             </Text>
           </group>
@@ -73,7 +83,8 @@ const TimelinePoint = ({ point, diff }: { point: WorkTimelinePoint, diff: number
       </group>
     </group>
   );
-};
+});
+TimelinePoint.displayName = 'TimelinePoint';
 
 const Timeline = () => {
   const { camera } = useThree();
@@ -84,7 +95,9 @@ const Timeline = () => {
 
   const curve = useMemo(() => new THREE.CatmullRomCurve3(timeline.map(p => p.point), false), [timeline]);
   const curvePoints = useMemo(() => curve.getPoints(500), [curve]);
-  const visibleTimelinePoints = useMemo(() => timeline.slice(0, Math.max(1, Math.round(progress * (timeline.length - 1) + 1))), [timeline, progress]);
+  // Every point stays mounted and is only shown once reached. Mounting them mid-scroll built
+  // their boxes, edges and text layouts while scrolling, which stuttered on phones.
+  const visibleCount = Math.max(1, Math.round(progress * (timeline.length - 1) + 1));
 
   const solidLineRef = useRef<Line2>(null);
   const dashedLineRef = useRef<Line2>(null);
@@ -160,9 +173,11 @@ const Timeline = () => {
         gapSize={0.25}
       />
       <group ref={groupRef}>
-        {visibleTimelinePoints.map((point, i) => {
-          const diff = Math.min(2 * Math.max(i - (progress * (timeline.length - 1)), 0), 1);
-          return <TimelinePoint point={point} key={i} diff={diff} />;
+        {timeline.map((point, i) => {
+          const visible = i < visibleCount;
+          // Hidden points keep a fixed diff so they skip re-rendering while scrolling.
+          const diff = visible ? Math.min(2 * Math.max(i - (progress * (timeline.length - 1)), 0), 1) : 1;
+          return <TimelinePoint point={point} key={i} diff={diff} visible={visible} />;
         })}
       </group>
     </group>
