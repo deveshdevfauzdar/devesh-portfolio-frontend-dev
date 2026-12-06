@@ -2,4 +2,4 @@ User-agent: *
 Disallow: /_next/static/chunks/app/
 Allow: /
 
-Sitemap: https://deveshdevfauzdar.github.io/sitemap.xml
+Sitemap: https://devesh-portfolio-frontend-dev-44y8.vercel.app/sitemap.xml

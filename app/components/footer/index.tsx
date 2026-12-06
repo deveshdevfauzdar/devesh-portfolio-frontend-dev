@@ -23,6 +23,8 @@ const FooterLinkItem = ({ link }: { link: FooterLink }) => {
       top: `${e.clientY + 14}px`,
       left: `${e.clientX}px`,
       duration: 0.6,
+      // The newest tween already won; this just stops dozens of stale ones running per move.
+      overwrite: 'auto',
     });
   };
 

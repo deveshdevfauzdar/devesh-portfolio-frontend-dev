@@ -32,6 +32,8 @@ const ThemeSwitcher = () => {
     if (metaThemeColor) {
       metaThemeColor.setAttribute('content', theme.color);
     }
+    // Keep the page background (set before hydration in layout.tsx) in step with the theme.
+    document.documentElement.style.setProperty('--background', theme.color);
   }, [theme.color]);
 
   return (

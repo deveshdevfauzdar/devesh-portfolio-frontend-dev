@@ -1,9 +1,14 @@
-import { Cloud, Clouds } from "@react-three/drei";
+import { Cloud, Clouds, useTexture } from "@react-three/drei";
 import * as THREE from "three";
+
+// drei's default cloud texture is served by rawcdn.githack.com, which redirects to
+// raw.githubusercontent.com: two extra origins before the scene can show. Same file, self-hosted.
+const CLOUD_TEXTURE = "textures/cloud.png";
 
 const CloudContainer = () => {
   return (
     <Clouds material={THREE.MeshBasicMaterial}
+      texture={CLOUD_TEXTURE}
       position={[0, -5, 0]}
       frustumCulled={false}>
       <Cloud seed={1}
@@ -83,5 +88,7 @@ const CloudContainer = () => {
         speed={0.1}/>
     </Clouds>);
 }
+
+if (typeof window !== "undefined") useTexture.preload(CLOUD_TEXTURE);
 
 export default CloudContainer;

@@ -1,15 +1,28 @@
 import { Box, Edges, Line, Text, TextProps } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { usePortalStore } from "@stores";
+import { usePortalStore, useScrollStore } from "@stores";
 import gsap from "gsap";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { isMobile } from "react-device-detect";
 import * as THREE from "three";
+import type { Line2 } from "three-stdlib";
 
 import { WORK_TIMELINE } from "@constants";
 import { WorkTimelinePoint } from "@types";
 
 const reusableLeft = new THREE.Vector3(-0.3, 0, -0.1);
+
+/**
+ * Show the first `pointCount` points of a line. The geometry always holds the whole curve and
+ * only the number of drawn segments changes. Passing new points every frame made drei rebuild
+ * the geometry and dispose the line material, recompiling its shader on every scroll frame.
+ */
+const showLinePoints = (line: Line2 | null, pointCount: number) => {
+  if (!line) return;
+  const segments = Math.max(0, pointCount - 1);
+  line.geometry.instanceCount = segments;
+  line.visible = segments > 0;
+};
 const reusableRight = new THREE.Vector3(0.3, 0, -0.1);
 
 const TimelinePoint = ({ point, diff }: { point: WorkTimelinePoint, diff: number }) => {
@@ -62,18 +75,25 @@ const TimelinePoint = ({ point, diff }: { point: WorkTimelinePoint, diff: number
   );
 };
 
-const Timeline = ({ progress }: { progress: number }) => {
+const Timeline = () => {
   const { camera } = useThree();
   const isActive = usePortalStore((state) => state.activePortalId === 'work');
+  // Follow the portal's own scroll only while it is open, otherwise stay at the start.
+  const progress = useScrollStore((state) => (isActive ? state.scrollProgress : 0));
   const timeline = useMemo(() => WORK_TIMELINE, []);
 
   const curve = useMemo(() => new THREE.CatmullRomCurve3(timeline.map(p => p.point), false), [timeline]);
   const curvePoints = useMemo(() => curve.getPoints(500), [curve]);
-  const visibleCurvePoints = useMemo(() => curvePoints.slice(0, Math.max(1, Math.ceil(progress * curvePoints.length))), [curvePoints, progress]);
   const visibleTimelinePoints = useMemo(() => timeline.slice(0, Math.max(1, Math.round(progress * (timeline.length - 1) + 1))), [timeline, progress]);
 
-  const [visibleDashedCurvePoints, setVisibleDashedCurvePoints] = useState<THREE.Vector3[]>([]);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const solidLineRef = useRef<Line2>(null);
+  const dashedLineRef = useRef<Line2>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useLayoutEffect(() => {
+    showLinePoints(solidLineRef.current, Math.max(1, Math.ceil(progress * curvePoints.length)));
+  }, [progress, curvePoints]);
 
   useFrame((_, delta) => {
     if (isActive) {
@@ -86,7 +106,8 @@ const Timeline = ({ progress }: { progress: number }) => {
 
   const groupRef = useRef<THREE.Group>(null);
 
-  useEffect(() => {
+  // Layout effect so the dashed line is hidden before the first frame is drawn.
+  useLayoutEffect(() => {
     const tl = gsap.timeline();
     if (groupRef.current) {
       tl.to(groupRef.current.scale, {
@@ -103,37 +124,41 @@ const Timeline = ({ progress }: { progress: number }) => {
       }, 0);
     }
 
+    const clearTimers = () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+
+    clearTimers();
+    showLinePoints(dashedLineRef.current, 0);
+
     if (isActive) {
       let i = 0;
-      clearInterval(intervalRef.current!);
-      setTimeout(() => {
+      // Cleared on exit too: previously a quick exit let this start after leaving the portal.
+      timeoutRef.current = setTimeout(() => {
         intervalRef.current = setInterval(() => {
           const p = i++ / 100;
-          setVisibleDashedCurvePoints(curvePoints.slice(0, Math.max(1, Math.ceil(p * curvePoints.length))));
+          showLinePoints(dashedLineRef.current, Math.max(1, Math.ceil(p * curvePoints.length)));
           if (i > 100 && intervalRef.current) clearInterval(intervalRef.current);
         }, 10);
       }, 1000);
-    } else {
-      setVisibleDashedCurvePoints([]);
-      clearInterval(intervalRef.current!);
     }
 
-    return () => clearInterval(intervalRef.current!);
+    return clearTimers;
   }, [isActive]);
 
   return (
     <group position={[0, -0.1, -0.1]}>
-      <Line points={visibleCurvePoints} color="white" lineWidth={3} />
-      {visibleDashedCurvePoints.length > 0 && (
-        <Line
-          points={visibleDashedCurvePoints}
-          color="white"
-          lineWidth={0.5}
-          dashed
-          dashSize={0.25}
-          gapSize={0.25}
-        />
-      )}
+      <Line ref={solidLineRef} points={curvePoints} color="white" lineWidth={3} />
+      <Line
+        ref={dashedLineRef}
+        points={curvePoints}
+        color="white"
+        lineWidth={0.5}
+        dashed
+        dashSize={0.25}
+        gapSize={0.25}
+      />
       <group ref={groupRef}>
         {visibleTimelinePoints.map((point, i) => {
           const diff = Math.min(2 * Math.max(i - (progress * (timeline.length - 1)), 0), 1);

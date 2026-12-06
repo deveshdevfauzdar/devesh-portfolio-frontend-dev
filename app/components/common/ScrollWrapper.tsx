@@ -24,7 +24,9 @@ const ScrollWrapper = (props: { children: React.ReactNode | React.ReactNode[]}) 
         camera.position.y = THREE.MathUtils.damp(camera.position.y, -37 * b, 7, delta);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, 5 + 10 * d, 7, delta);
 
-        setScrollProgress(data.range(0, 1));
+        // Only touch the store when the value moves; setting it every frame notified every subscriber.
+        const progress = data.range(0, 1);
+        if (useScrollStore.getState().scrollProgress !== progress) setScrollProgress(progress);
       }
 
       // Move camera slightly on mouse movement.

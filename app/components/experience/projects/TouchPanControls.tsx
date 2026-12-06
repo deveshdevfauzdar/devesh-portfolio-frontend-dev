@@ -34,9 +34,6 @@ export const TouchPanControls = () => {
 
     camera.rotation.y += (targetRotationRef.current.x - camera.rotation.y) * dampingFactor
     camera.rotation.x += (targetRotationRef.current.y - camera.rotation.x) * dampingFactor
-
-    // Update camera matrix
-    camera.updateProjectionMatrix()
   })
 
   // Handle touch events
@@ -89,9 +86,9 @@ export const TouchPanControls = () => {
       }
     }
 
-    // Add event listeners
-    document.addEventListener('touchstart', handleTouchStart, { passive: false })
-    document.addEventListener('touchmove', handleTouchMove, { passive: false })
+    // Passive: the handlers never call preventDefault, so the browser needn't wait on them.
+    document.addEventListener('touchstart', handleTouchStart, { passive: true })
+    document.addEventListener('touchmove', handleTouchMove, { passive: true })
     document.addEventListener('touchend', handleTouchEnd)
 
     // For momentum effect

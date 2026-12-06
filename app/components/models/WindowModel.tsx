@@ -13,6 +13,7 @@ import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import * as THREE from 'three';
 import { GLTF } from 'three-stdlib'
+import './draco'
 
 type GLTFResult = GLTF & {
   nodes: {
@@ -30,7 +31,11 @@ const WindowModel = (props: Partial<THREE.Object3D>) => {
 
   const { nodes, materials } = useGLTF('models/window.glb', true) as GLTFResult
   const data = useScroll();
-  useFrame(() => {
+  // Shadows are rendered on demand (gl.shadowMap.autoUpdate is off, see CanvasLoader). This window
+  // is the only moving shadow caster, so re-render the point light's 6-face shadow map only while
+  // it moves, plus the first second so the map settles after the preloader and canvas fade-in.
+  const shadowState = useRef({ b: NaN, c: NaN, warmupFrames: 60 });
+  useFrame((state) => {
     const b = data.range(0.4, 0.1);
     const c = data.range(0.5, 0.1);
 
@@ -39,6 +44,14 @@ const WindowModel = (props: Partial<THREE.Object3D>) => {
     }
     if (windowRef.current) {
       windowRef.current.rotation.z = 0.5 * Math.PI * c;
+    }
+
+    const shadow = shadowState.current;
+    if (shadow.warmupFrames > 0 || b !== shadow.b || c !== shadow.c) {
+      state.gl.shadowMap.needsUpdate = true;
+      shadow.b = b;
+      shadow.c = c;
+      if (shadow.warmupFrames > 0) shadow.warmupFrames--;
     }
   });
 

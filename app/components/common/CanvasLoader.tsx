@@ -1,7 +1,7 @@
 'use client';
 
 import { useGSAP } from "@gsap/react";
-import { AdaptiveDpr, Preload, ScrollControls, useProgress } from "@react-three/drei";
+import { PerformanceMonitor, Preload, ScrollControls, useProgress } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import gsap from "gsap";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -16,11 +16,15 @@ import { ScrollHint } from "./ScrollHint";
 import ThemeSwitcher from "./ThemeSwitcher";
 // import {Perf} from "r3f-perf"
 
+// Highest pixel ratio the canvas renders at, same as the previous dpr={[1, 2]}.
+const getMaxDpr = () => Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+
 const CanvasLoader = (props: { children: React.ReactNode }) => {
   const ref = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const backgroundColor = useThemeStore((state) => state.theme.color);
   const { progress } = useProgress();
+  const [dpr, setDpr] = useState<number | [number, number]>([1, 2]);
   const [canvasStyle, setCanvasStyle] = useState<React.CSSProperties>({
     position: "absolute",
     top: 0,
@@ -74,7 +78,13 @@ const CanvasLoader = (props: { children: React.ReactNode }) => {
           shadows
           style={canvasStyle}
           ref={canvasRef}
-          dpr={[1, 2]}>
+          dpr={dpr}
+          onCreated={({ gl }) => {
+            // Render shadows only when a caster moves (see WindowModel) instead of
+            // re-rendering the point light's 6-face shadow map every frame.
+            gl.shadowMap.autoUpdate = false;
+            gl.shadowMap.needsUpdate = true;
+          }}>
           {/* <Perf/> */}
           <Suspense fallback={null}>
             <ambientLight intensity={0.5} />
@@ -86,7 +96,18 @@ const CanvasLoader = (props: { children: React.ReactNode }) => {
 
             <Preload all />
           </Suspense>
-          <AdaptiveDpr pixelated />
+          {/* Full resolution by default. Only if a device can't hold its frame rate for a
+              few seconds, step the pixel ratio down (and back up when it recovers). */}
+          {progress === 100 && (
+            <PerformanceMonitor
+              factor={1}
+              step={0.25}
+              onChange={({ factor }) => {
+                const maxDpr = getMaxDpr();
+                setDpr(Math.round((1 + (maxDpr - 1) * factor) * 100) / 100);
+              }}
+            />
+          )}
         </Canvas>
         <ProgressLoader progress={progress} />
       </div>

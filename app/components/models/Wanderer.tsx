@@ -11,6 +11,7 @@ import * as THREE from 'three'
 import React, { JSX } from 'react'
 import { useGLTF } from '@react-three/drei'
 import { GLTF } from 'three-stdlib'
+import './draco'
 
 type GLTFResult = GLTF & {
   nodes: {

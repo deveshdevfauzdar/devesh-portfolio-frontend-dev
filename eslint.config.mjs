@@ -10,6 +10,8 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
+  // Vendored third-party build (three.js Draco decoder), not our source.
+  { ignores: ["public/draco/**"] },
   ...compat.config({
     extends: ["next/core-web-vitals", "next/typescript"],
     rules: {

@@ -1,46 +1,46 @@
 import { ScrollControls } from "@react-three/drei";
+import { WORK_TIMELINE } from "@constants";
 import { usePortalStore, useScrollStore } from "@stores";
 import { useEffect } from "react";
 import * as THREE from "three";
 import { Memory } from "../../models/Memory";
 import Timeline from "./Timeline";
 
+// Keep the original scroll length per timeline entry (2 pages for 5 segments).
+const TIMELINE_PAGES = (WORK_TIMELINE.length - 1) * 0.4;
+
 const Work = () => {
   const isActive = usePortalStore((state) => state.activePortalId === 'work');
-  const { scrollProgress, setScrollProgress } = useScrollStore();
+  // Selector only: subscribing to the whole store re-rendered this subtree every frame.
+  const setScrollProgress = useScrollStore((state) => state.setScrollProgress);
 
-  const handleScroll = (event: Event) => {
-    const target = event.target as HTMLElement;
-    const scrollTop = target.scrollTop;
-    const scrollHeight = target.scrollHeight - target.clientHeight;
-    const progress = Math.min(Math.max(scrollTop / scrollHeight, 0), 1);
-    setScrollProgress(progress);
-  }
-
-  // Hack: If the portal is active, add the scroll event listener to the scroll
-  // wrapper div. If the portal is not active, remove the scroll event listener.
-  // ScrollControls doesn't work out of the box, so we have to manually handle
-  // the scroll event.
+  // Hack: ScrollControls doesn't work inside the portal out of the box, so while the
+  // portal is active its scroll container is brought to the front and read manually.
   useEffect(() => {
-    if (isActive) {
-      const scrollWrapper = document.querySelector('div[style*="z-index: -1"]') as HTMLElement;
-      const originalScrollWrapper = document.querySelector('div[style*="z-index: 1"]') as HTMLElement;
-      setScrollProgress(0);
-      scrollWrapper.addEventListener('scroll', handleScroll)
-      scrollWrapper.style.zIndex = '1';
-      originalScrollWrapper.style.zIndex = '-1';
-    } else {
-      const scrollWrapper = document.querySelector('div[style*="z-index: 1"]') as HTMLElement;
-      const originalScrollWrapper = document.querySelector('div[style*="z-index: -1"]') as HTMLElement;
+    if (!isActive) return;
 
-      if (scrollWrapper) {
-        scrollWrapper.scrollTo({ top: 0, behavior: 'smooth' });
-        setScrollProgress(0);
-        scrollWrapper.removeEventListener('scroll', handleScroll);
-        scrollWrapper.style.zIndex = '-1';
-        originalScrollWrapper.style.zIndex = '1';
-      }
-    }
+    const scrollWrapper = document.querySelector('div[style*="z-index: -1"]') as HTMLElement | null;
+    const originalScrollWrapper = document.querySelector('div[style*="z-index: 1"]') as HTMLElement | null;
+    if (!scrollWrapper || !originalScrollWrapper) return;
+
+    const handleScroll = () => {
+      const scrollHeight = scrollWrapper.scrollHeight - scrollWrapper.clientHeight;
+      setScrollProgress(Math.min(Math.max(scrollWrapper.scrollTop / scrollHeight, 0), 1));
+    };
+
+    setScrollProgress(0);
+    scrollWrapper.addEventListener('scroll', handleScroll);
+    scrollWrapper.style.zIndex = '1';
+    originalScrollWrapper.style.zIndex = '-1';
+
+    // Same function instance on removal, so listeners no longer pile up per visit.
+    return () => {
+      scrollWrapper.removeEventListener('scroll', handleScroll);
+      scrollWrapper.scrollTo({ top: 0, behavior: 'smooth' });
+      setScrollProgress(0);
+      scrollWrapper.style.zIndex = '-1';
+      originalScrollWrapper.style.zIndex = '1';
+    };
   }, [isActive]);
 
   return (
@@ -49,9 +49,9 @@ const Work = () => {
         <planeGeometry args={[4, 4, 1]} />
         <shadowMaterial opacity={0.1} />
       </mesh>
-      <ScrollControls style={{ zIndex: -1}} pages={2} maxSpeed={0.4}>
+      <ScrollControls style={{ zIndex: -1}} pages={TIMELINE_PAGES} maxSpeed={0.4}>
         <Memory scale={new THREE.Vector3(5, 5, 5)} position={new THREE.Vector3(0, -6, 1)}/>
-        <Timeline progress={isActive ? scrollProgress : 0} />
+        <Timeline />
       </ScrollControls>
     </group>
   );

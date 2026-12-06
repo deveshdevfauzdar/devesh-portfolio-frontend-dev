@@ -1,11 +1,12 @@
 
-import { Edges, MeshPortalMaterial, Text, TextProps, useScroll } from '@react-three/drei';
+import { Edges, Text, TextProps, useScroll } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { usePortalStore } from '@stores';
 import gsap from "gsap";
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { isMobile } from 'react-device-detect';
 import * as THREE from 'three';
+import PortalMaterial, { PortalMaterialType } from './PortalMaterial';
 import { TriangleGeometry } from './Triangle';
 
 interface GridTileProps {
@@ -22,7 +23,7 @@ const GridTile = (props: GridTileProps) => {
   const titleRef = useRef<THREE.Group>(null);
   const gridRef = useRef<THREE.Group>(null);
   const hoverBoxRef = useRef<THREE.Mesh>(null);
-  const portalRef = useRef(null);
+  const portalRef = useRef<PortalMaterialType>(null);
   const { title, textAlign, children, color, position, id } = props;
   const { camera } = useThree();
   const setActivePortal = usePortalStore((state) => state.setActivePortal);
@@ -56,11 +57,14 @@ const GridTile = (props: GridTileProps) => {
     }
   });
 
-  const handleEscape = (e: KeyboardEvent) => {
+  // One stable listener, so the one added on enter is the one removed on exit. A new function
+  // every render leaked a listener per visit, and Escape then yanked the camera from the hero.
+  const exitPortalRef = useRef<(force?: boolean) => void>(() => {});
+  const handleEscape = useCallback((e: KeyboardEvent) => {
     if (e.key === 'Escape') {
-      exitPortal(true);
+      exitPortalRef.current(true);
     }
-  };
+  }, []);
 
   const portalInto = (e: React.MouseEvent) => {
     if (isActive || activePortalId) return;
@@ -126,6 +130,10 @@ const GridTile = (props: GridTileProps) => {
     })
     document.body.removeEventListener('keydown', handleEscape);
   }
+
+  useLayoutEffect(() => {
+    exitPortalRef.current = exitPortal;
+  });
 
   const fontProps: Partial<TextProps> = {
     font: "./soria-font.ttf",
@@ -196,10 +204,10 @@ const GridTile = (props: GridTileProps) => {
           {title}
         </Text>
       </group>
-      <MeshPortalMaterial ref={portalRef} blend={0} resolution={0} blur={0}>
+      <PortalMaterial ref={portalRef}>
         <color attach="background" args={[color]} />
         {children}
-      </MeshPortalMaterial>
+      </PortalMaterial>
     </mesh>
   );
 }

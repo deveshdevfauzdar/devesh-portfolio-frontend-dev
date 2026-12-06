@@ -8,12 +8,13 @@ export const ScrollHint = () => {
   const [hintText, setHintText] = useState('');
   const [showScrollHint, setShowScrollHint] = useState(false);
   const portal = usePortalStore((state) => state.activePortalId);
-  const scrollProgress = useScrollStore((state) => state.scrollProgress);
+  // Subscribe to "at the top" only, so scrolling doesn't re-render this every frame.
+  const isAtTop = useScrollStore((state) => state.scrollProgress === 0);
 
   // Show 'Scroll' for Hero and work portals, 'Pan' for Projects portal.
   useEffect(() => {
     if (!portal) {
-      if (scrollProgress === 0) {
+      if (isAtTop) {
         setHintText('SCROLL');
         setShowScrollHint(true);
       } else {
@@ -22,13 +23,13 @@ export const ScrollHint = () => {
     } else {
       if (portal === 'work') {
         setHintText('SCROLL');
-        setShowScrollHint(scrollProgress === 0);
+        setShowScrollHint(isAtTop);
       } else {
         setHintText('PAN');
         setShowScrollHint(true);
       }
     }
-  }, [portal, scrollProgress]);
+  }, [portal, isAtTop]);
 
   useEffect(() => {
     if (showScrollHint) {

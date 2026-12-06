@@ -38,7 +38,21 @@ export const WORK_TIMELINE: WorkTimelinePoint[] = [
     position: 'left',
   },
   {
-    point: new THREE.Vector3(1, 1, -16),
+    point: new THREE.Vector3(1, -1, -16),
+    year: '2026',
+    title: 'MySSCguide',
+    subtitle: 'Mobile Application Developer',
+    position: 'right',
+  },
+  {
+    point: new THREE.Vector3(-2, 0, -19),
+    year: '2026',
+    title: 'Alstenia',
+    subtitle: 'AI Automation & Frontend Intern',
+    position: 'left',
+  },
+  {
+    point: new THREE.Vector3(1, 1, -22),
     year: new Date().toLocaleDateString('default', { year: 'numeric' }),
     title: '?',
     subtitle: '???',

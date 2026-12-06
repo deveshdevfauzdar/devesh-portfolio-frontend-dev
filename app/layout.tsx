@@ -12,10 +12,18 @@ const vercettiFont = localFont({
   variable: "--font-vercetti",
 });
 
+const SITE_URL = "https://devesh-portfolio-frontend-dev-44y8.vercel.app";
+const DESCRIPTION = "Frontend developer and AI automation engineer studying Mathematics at Ramjas College (University of Delhi) and Data Science at IIT Madras. Building immersive web experiences, LLM agents and automations.";
+
+// Paints the saved theme colour before any JS loads, instead of a white page that fades to blue.
+// Keep the default in sync with AvailableThemes in app/stores/themeStore.ts.
+const THEME_BACKGROUND_SCRIPT = `(function(){try{var c="#0690d4",s=JSON.parse(localStorage.getItem("theme-storage")||"null");if(s&&s.state&&s.state.theme&&s.state.theme.color)c=s.state.theme.color;document.documentElement.style.setProperty("--background",c)}catch(e){document.documentElement.style.setProperty("--background","#0690d4")}})()`;
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Devesh Dev Fauzdar ✌️",
-  description: "A creative frontend developer passionate about building immersive, interactive web experiences with modern frameworks and AI-driven solutions.",
-  keywords: "Devesh Dev Fauzdar, Frontend Developer, React Developer, Next.js, Three.js, TypeScript, JavaScript, AI Agent Developer, Data Science, Web Development, Portfolio",
+  description: DESCRIPTION,
+  keywords: "Devesh Dev Fauzdar, Frontend Developer, AI Automation Engineer, React Developer, React Native, Next.js, Three.js, TypeScript, JavaScript, Python, AI Agent Developer, LLM, RAG, n8n, Data Science, IIT Madras, Ramjas College, Web Development, Portfolio",
   authors: [{ name: "Devesh Dev Fauzdar" }],
   creator: "Devesh Dev Fauzdar",
   publisher: "Devesh Dev Fauzdar",
@@ -36,8 +44,8 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Devesh Dev Fauzdar - Frontend Developer",
-    description: "A creative frontend developer passionate about building immersive, interactive web experiences with modern frameworks and AI-driven solutions.",
-    url: "https://deveshdevfauzdar.github.io",
+    description: DESCRIPTION,
+    url: SITE_URL,
     siteName: "Devesh Dev Fauzdar's Portfolio",
     locale: "en_US",
     type: "website",
@@ -45,7 +53,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Devesh Dev Fauzdar - Frontend Developer",
-    description: "A creative frontend developer passionate about building immersive, interactive web experiences with modern frameworks and AI-driven solutions.",
+    description: DESCRIPTION,
   },
 };
 
@@ -62,7 +70,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="overscroll-y-none">
+    <html lang="en" className="overscroll-y-none" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BACKGROUND_SCRIPT }} />
+      </head>
       <body
         className={`${soriaFont.variable} ${vercettiFont.variable} font-sans antialiased`}
       >
